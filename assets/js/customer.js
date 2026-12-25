@@ -1,0 +1,23 @@
+(() => {
+  const $=s=>document.querySelector(s), money=n=>`${ZERO_CONFIG.CURRENCY}${Number(n||0).toFixed(2)}`;
+  let token=localStorage.getItem("zero_member_token")||"", member=null, view="home";
+  const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  async function api(action,p={}){return ZERO_API.call(action,{token,...p});}
+  function notice(t,type=""){const e=$("#notice");e.textContent=t;e.className="notice "+type;e.classList.remove("hidden");}
+  function auth(){ $("#authView").classList.remove("hidden");$("#memberApp").classList.add("hidden");}
+  function app(){ $("#authView").classList.add("hidden");$("#memberApp").classList.remove("hidden");$("#memberName").textContent=member.name;nav();render();}
+  function nav(){const a=[["home","會員首頁"],["coupons","優惠券"],["points","積分紀錄"],["history","消費紀錄"],["profile","個人資料"]];$("#memberNav").innerHTML=a.map(([k,v])=>`<button class="navbtn ${view===k?"active":""}" data-view="${k}">${v}</button>`).join("");$("#memberNav").querySelectorAll("button").forEach(b=>b.onclick=()=>{view=b.dataset.view;nav();render();});}
+  async function login(e){e.preventDefault();try{const r=await ZERO_API.call("memberLogin",{email:$("#loginEmail").value.trim(),password:$("#loginPassword").value});token=r.token;member=r.member;localStorage.setItem("zero_member_token",token);app();}catch(e){notice(e.message,"error");}}
+  async function register(e){e.preventDefault();try{const r=await ZERO_API.call("memberRegister",{name:$("#regName").value.trim(),email:$("#regEmail").value.trim(),password:$("#regPassword").value});token=r.token;member=r.member;localStorage.setItem("zero_member_token",token);app();notice("註冊成功！已送出一張首次註冊免費優惠券。","success");}catch(e){notice(e.message,"error");}}
+  async function logout(){try{await api("logout");}catch{}token="";member=null;localStorage.removeItem("zero_member_token");auth();}
+  async function render(){const root=$("#memberContent");if(view==="home"){member=await api("memberMe");root.innerHTML=`<div class="grid"><div class="card"><div class="muted small">目前積分</div><div class="metric">${member.points}</div></div><div class="card"><div class="muted small">會員狀態</div><div class="metric">ACTIVE</div></div><div class="card"><div class="muted small">可用優惠券</div><div class="metric">${member.availableCoupons}</div></div></div><div class="panel" style="margin-top:16px"><div class="pagehead"><div><h2 style="margin:0">我的會員條碼</h2><div class="muted small">結帳時讓店員掃描此條碼</div></div></div><div class="barcodebox"><svg id="memberBarcode"></svg><b>${esc(member.memberCode)}</b></div></div><div class="notice">積分規則：每消費 HK$1 可獲 1 分。優惠券折抵金額不會累積積分。</div>`;ZERO_BARCODE.draw("#memberBarcode",member.memberCode);}
+  else if(view==="coupons"){const rows=await api("myCoupons");root.innerHTML=`<div class="panel"><h2>我的優惠券</h2>${rows.length?rows.map(c=>`<div class="barcodebox" style="margin:12px 0"><b>${esc(c.title)}</b><div class="muted small">${esc(c.statusLabel)}</div><svg id="coupon-${esc(c.id)}"></svg><div class="small">${esc(c.code)}</div></div>`).join(""):`<div class="empty">暫時沒有優惠券</div>`}</div>`;rows.forEach(c=>ZERO_BARCODE.draw(`#coupon-${CSS.escape(c.id)}`,c.code));}
+  else if(view==="points"){const rows=await api("myPoints");root.innerHTML=`<div class="panel"><h2>積分紀錄</h2><table><thead><tr><th>日期</th><th>說明</th><th>積分</th></tr></thead><tbody>${rows.map(x=>`<tr><td>${esc(x.createdAt)}</td><td>${esc(x.note)}</td><td>+${x.points}</td></tr>`).join("")}</tbody></table></div>`;}
+  else if(view==="history"){const rows=await api("myTransactions");root.innerHTML=`<div class="panel"><h2>消費紀錄</h2><table><thead><tr><th>日期</th><th>交易編號</th><th>金額</th></tr></thead><tbody>${rows.map(x=>`<tr><td>${esc(x.createdAt)}</td><td>${esc(x.id)}</td><td>${money(x.total)}</td></tr>`).join("")}</tbody></table></div>`;}
+  else {root.innerHTML=`<div class="panel"><h2>個人資料</h2><p>姓名：${esc(member.name)}</p><p>Email：${esc(member.email)}</p><p>會員編號：${esc(member.memberCode)}</p><button id="signOut" class="secondary">登出</button></div>`;$("#signOut").onclick=logout;}}
+  async function boot(){if(!token)return auth();try{member=await api("memberMe");app();}catch{token="";localStorage.removeItem("zero_member_token");auth();}}
+  $("#loginForm").onsubmit=login;$("#registerForm").onsubmit=register;$("#logoutMember").onclick=logout;
+  $("#showRegister").onclick=()=>{$("#loginForm").classList.add("hidden");$("#registerForm").classList.remove("hidden");};
+  $("#showLogin").onclick=()=>{$("#registerForm").classList.add("hidden");$("#loginForm").classList.remove("hidden");};
+  boot();
+})();
